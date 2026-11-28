@@ -46,13 +46,16 @@ button.ghost{background:transparent}
 #clock{font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink)}
 #clock.warn{color:#fbbf24}
 #clock.crit{color:var(--bad)}
+#hudSq{flex:0 0 100%;order:9;margin-top:2px;color:var(--dim);font-size:12px}
+#hudSq b{color:var(--ink);font-variant-numeric:tabular-nums}
+#hud{flex-wrap:wrap}
 
 /* ---------- board ---------- */
 #boardWrap{position:relative;background:var(--panel);border:1px solid var(--line);
   border-radius:14px;padding:6px;margin-bottom:8px}
 #board{display:grid;grid-template-columns:repeat(20,1fr);gap:1px;aspect-ratio:1/1;width:100%;
   background:#0a0f0d;border-radius:9px;overflow:hidden;touch-action:manipulation}
-.cell{background:#121b16;position:relative}
+.cell{background:#121b16;position:relative;aspect-ratio:1;min-height:22px}
 .cell.own{box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
 .cell.base:after{content:"";position:absolute;inset:26%;border-radius:50%;
   border:2px solid rgba(255,255,255,.85)}
@@ -89,6 +92,19 @@ button.ghost{background:transparent}
 #rulesCard th{color:var(--dim);font-weight:500}
 #rulesCard .z{color:var(--bad);font-weight:700}
 #rulesCard tr.hi td{background:#1b2a22}
+#tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+#tools button{padding:9px 0;font-size:12px}
+#tools button.on{box-shadow:inset 0 0 0 2px var(--accent)}
+#modeTip{margin-top:8px;padding:7px 10px;border-radius:8px;background:rgba(251,191,36,.12);
+  color:#fbbf24;font-size:12px;line-height:1.4;text-align:center}
+#modeTip.hide{display:none}
+#buyBar{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--dim)}
+#buyBar span{flex:1;line-height:1.4}
+#buyBar button{padding:9px 14px;font-size:12px}
+.cell.sp{display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#0e1512}
+.cell.stone{background:#4a3a1c!important;display:flex;align-items:center;justify-content:center;font-size:11px;color:#f8d477}
+.cell.focus{box-shadow:inset 0 0 0 2px #fbbf24}
+.cell.sqout{outline:2px solid rgba(255,255,255,.8);outline-offset:-2px;z-index:2}
 #pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
 #pad button{padding:10px 0;font-size:15px}
 #log{margin-top:10px;font-size:11px;color:var(--dim);line-height:1.7;max-height:88px;overflow:auto}
@@ -152,6 +168,8 @@ button.ghost{background:transparent}
     <span class="dot" id="turnDot"></span>
     <span id="turnName">—</span>
     <span id="hudMid"><span id="roundLbl">—</span> · <span id="clock">—</span></span>
+    <span id="hudPts"></span>
+    <span id="hudSq"></span>
   </div>
 
   <div id="boardWrap"><div id="board"></div></div>
@@ -169,6 +187,20 @@ button.ghost{background:transparent}
     <button id="btnFlip">⇄</button>
     <button id="btnCoupon">券</button>
     <button id="btnPlace" class="primary">放置</button>
+  </div>
+
+  <div id="tools">
+    <button id="btnBuyCp">買券</button>
+    <button id="btnStone">石</button>
+    <button id="btnUnstone">清石</button>
+    <button id="btnSteal">奪取</button>
+  </div>
+
+  <div id="modeTip" class="hide"></div>
+
+  <div id="buyBar" class="hide">
+    <span id="buyMsg"></span>
+    <button id="btnPass" class="primary">結束</button>
   </div>
 
   <div id="pad">
@@ -227,13 +259,32 @@ const I18N = {
     cancel:'取消', results:'結果', largest:'最大方塊', points:'分',
     bonus:'最大方塊獎 +3', winner:'{n} 勝出', tie:'平手',
     wins:'勝', noTimer:'不限時', timerVal:'{n} 秒',
+    bonusL:'最大方塊獎',
     scoreNote:'5×5 是零分：2×2 −3、3×3 −2、4×4 −1、6×6 +1、7×7 +2、8×8 +3',
-    tap:'點棋盤移動草皮，⟳ ⇄ 轉向，再按放置',
+    tap:'點棋盤移動草皮，再點同一塊即可放下；⟳ ⇄ 轉向',
     baseRule:'第一塊必須貼住自己的起點',
-    rules:'規則', close:'關閉', rulesH:'遊戲規則'
+    rules:'規則', close:'關閉', rulesH:'遊戲規則',
+    buyCp:'買券 −1', stoneL:'石頭', unstone:'清石 −1', stealL:'奪取',
+    hudRes:'手分 {p} · 券 {c}',
+    modeStone:'放石頭：點擊空格，石頭本身及四邊都不可以再落草皮',
+    modeRemove:'清石：點擊石頭把它移走，代價 1 手分',
+    modeSteal:'奪取：點擊對手的草皮，該塊草皮歸你，並可立即重放',
+    sp_cp:'券', sp_pc:'分', sp_st:'石', sp_sl:'奪',
+    claimed:'包圍了特殊格「{x}」', gotCp:'得到調換券', gotPc:'得到 1 分',
+    gotSt:'得到一粒石頭', gotSl:'得到一次奪取權',
+    stonePlaced:'放下石頭', stoneGone:'清走石頭（−1 分）',
+    stealPick:'點對手的草皮，奪過來', stealNone:'冇位放，奪取失敗',
+    stole:'奪走 {n} 格草皮', buyOn:'買了一張調換券（−1 分）',
+    buyMsg:'終局買格：每格 1 分，你手上還有 {n} 分', pass:'唔買，結束',
+    buyCell:'買了 1 格（−1 分）', buyH:'終局買格',
+    piecesL:'手分',
+    hudSq:'你最大嘅實心方塊：{s}×{s} · {v} 分（白框圈住嘅就係計分範圍）'
   },
   en: {
     title:'Laying Grass', sub:'鋪草皮',
+    modeStone:'Stones in hand: tap an empty cell — nothing can be laid on it or touch its four sides',
+    modeRemove:'Clear a stone: tap it to remove it, costs 1 bank point',
+    modeSteal:'Steal: tap a rival tile to take it, then you replay it straight away',
     s_h:'New game', s_p:'Nine rounds to grow your land. Only your largest solid square counts at the end — not your area, your block.',
     s_players:'Players', s_bots:'Computer opponents', s_timer:'Turn limit',
     start:'Start', again:'Play again', round:'Round {n}', of:'of {n}',
@@ -244,16 +295,29 @@ const I18N = {
     cancel:'Cancel', results:'Results', largest:'Largest square', points:'pts',
     bonus:'Largest square +3', winner:'{n} wins', tie:'Tie',
     wins:'wins', noTimer:'No limit', timerVal:'{n}s',
+    bonusL:'largest-square bonus',
     scoreNote:'5×5 scores zero: 2×2 −3, 3×3 −2, 4×4 −1, 6×6 +1, 7×7 +2, 8×8 +3',
-    tap:'Tap the board to move the tile, ⟳ ⇄ to turn it, then Place',
+    tap:'Tap the board to aim, tap it again to lay the tile; ⟳ ⇄ to turn',
     baseRule:'Your first tile must touch your start cell',
-    rules:'Rules', close:'Close', rulesH:'How to play'
+    rules:'Rules', close:'Close', rulesH:'How to play',
+    buyCp:'Buy swap −1', stoneL:'Stone', unstone:'Clear stone −1', stealL:'Steal',
+    hudRes:'bank {p} · swap {c}',
+    sp_cp:'C', sp_pc:'P', sp_st:'S', sp_sl:'T',
+    claimed:'enclosed a special ({x})', gotCp:'gains a swap coupon', gotPc:'gains 1 point',
+    gotSt:'gains a stone', gotSl:'gains a steal',
+    stonePlaced:'drops a stone', stoneGone:'clears a stone (−1 point)',
+    stealPick:'Tap a rival tile to take it', stealNone:'Nothing fits — steal wasted',
+    stole:'takes {n} cells', buyOn:'buys a swap coupon (−1 point)',
+    buyMsg:'Final buy: 1 point per cell · you hold {n}', pass:'Stop buying',
+    buyCell:'buys 1 cell (−1 point)', buyH:'Final buy',
+    piecesL:'bank',
+    hudSq:'Your largest solid square: {s}×{s} · {v} pts (the white outline is what counts)'
   }
 };
 let LANG = localStorage.getItem('lg_lang') || 'zh';
 const t = (k, vars) => {
   let s = (I18N[LANG][k] !== undefined ? I18N[LANG][k] : I18N.en[k]) || k;
-  if (vars) for (const kk in vars) s = s.replace('{' + kk + '}', vars[kk]);
+  if (vars) for (const kk in vars) s = s.split('{' + kk + '}').join(vars[kk]);
   return s;
 };
 
@@ -313,6 +377,9 @@ function tileH(cells){ return Math.max(...cells.map(c=>c[1]))+1; }
 /* ---------------- game state ---------------- */
 let G = null;
 let board = [];
+let stones = new Set();
+let specials = [];
+let tiles = [];
 
 const idx = (x,y) => y*W + x;
 const inB = (x,y) => x>=0 && y>=0 && x<W && y<H;
@@ -335,6 +402,7 @@ function legal(cells, p, anchor){
     const x = anchor.x+cx, y = anchor.y+cy;
     if (!inB(x,y)) return false;
     if (board[idx(x,y)] !== -1) return false;
+    if (stones.has(idx(x,y))) return false;
   }
   for (const [cx,cy] of cells){
     const x = anchor.x+cx, y = anchor.y+cy;
@@ -342,6 +410,7 @@ function legal(cells, p, anchor){
     for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
       const nx=x+dx, ny=y+dy;
       if (!inB(nx,ny)) continue;
+      if (stones.has(idx(nx,ny))) return false;   // nothing may touch a stone
       const o = board[idx(nx,ny)];
       if (o === -2) continue;                    // reserved (base marker only)
       if (o >= 0 && o !== p) return false;       // touching a rival is illegal
@@ -362,6 +431,47 @@ function anyLegal(cells, p){
   return false;
 }
 
+/* ---------------- stones & specials ---------------- */
+const NB4 = [[1,0],[-1,0],[0,1],[0,-1]];
+
+function genSpecials(spots){
+  const order = ['cp','pc','st','sl'];
+  const n = W <= 14 ? 6 : (W <= 17 ? 7 : 8);
+  const out = [];
+  let guard = 0;
+  while (out.length < n && guard++ < 5000){
+    const x = 1 + Math.floor(Math.random()*(W-2));
+    const y = 1 + Math.floor(Math.random()*(H-2));
+    if (board[idx(x,y)] !== -1) continue;
+    if (spots.some(s => Math.max(Math.abs(s.x-x), Math.abs(s.y-y)) < 3)) continue;
+    if (out.some(s => Math.abs(s.x-x) < 4 && Math.abs(s.y-y) < 4)) continue;
+    out.push({x, y, i: idx(x,y), type: order[out.length % order.length], used:false});
+  }
+  return out;
+}
+
+function applySpecial(sp, p){
+  if (sp.type === 'cp'){ p.coupon++; log(`${p.name}: ${t('gotCp')}`); }
+  if (sp.type === 'pc'){ p.pieces++; log(`${p.name}: ${t('gotPc')}`); }
+  if (sp.type === 'st'){ p.stones++; log(`${p.name}: ${t('gotSt')}`); }
+  if (sp.type === 'sl'){ p.steal++;  log(`${p.name}: ${t('gotSl')}`); }
+}
+
+function checkSpecials(p){
+  // first turf to cover OR touch the special claims it
+  for (const sp of specials){
+    if (sp.used) continue;
+    let hit = board[sp.i] === p.id;
+    if (!hit) for (const [dx,dy] of NB4){
+      if (inB(sp.x+dx, sp.y+dy) && board[idx(sp.x+dx, sp.y+dy)] === p.id){ hit = true; break; }
+    }
+    if (!hit) continue;
+    sp.used = true;
+    log(`${p.name}: ${t('claimed',{x: t('sp_'+sp.type)})}`);
+    applySpecial(sp, p);
+  }
+}
+
 function largestSquare(p){
   const dp = new Array((W+1)*(H+1)).fill(0);
   let best = 0;
@@ -375,15 +485,20 @@ function largestSquare(p){
   }
   return best;
 }
+function largestSquareAt(p){
+  const dp = new Array((W+1)*(H+1)).fill(0);
+  let best = 0, bx = 0, by = 0;
+  for (let y=1;y<=H;y++) for (let x=1;x<=W;x++){
+    if (board[idx(x-1,y-1)] === p){
+      const i = y*(W+1)+x, st = W+1;
+      dp[i] = 1 + Math.min(dp[i-1], dp[i-st], dp[i-st-1]);
+      if (dp[i] > best){ best = dp[i]; bx = x; by = y; }
+    }
+  }
+  return {s: best, x: bx - best, y: by - best};
+}
 function pointsFor(s){
-  if (s >= 8) return 3;
-  if (s === 7) return 2;
-  if (s === 6) return 1;
-  if (s === 5) return 0;
-  if (s === 4) return -1;
-  if (s === 3) return -2;
-  if (s === 2) return -3;
-  return -4;
+  return Math.max(-4, s - 5);   // 5x5 = 0 is the pivot; clamp at -4
 }
 
 /* ---------------- rendering ---------------- */
@@ -409,12 +524,44 @@ function paintBoard(){
   for (let i=0;i<board.length;i++){
     const d = cellEls[i], o = board[i];
     d.className = 'cell';
+    d.textContent = '';
     d.style.background = '';
     d.style.color = '';
     if (o >= 0){
       d.classList.add('own');
       d.style.background = COLORS[o % COLORS.length];
       if (G && G.players[o].base && idx(G.players[o].base.x, G.players[o].base.y) === i) d.classList.add('base');
+    } else if (stones.has(i)){
+      d.classList.add('stone');
+      d.textContent = '▨';
+    } else {
+      const sp = specials.find(s => s.i === i && !s.used);
+      if (sp){
+        d.classList.add('sp');
+        d.style.background = sp.type==='pc' ? 'rgba(74,222,128,.30)'
+                           : sp.type==='st' ? 'rgba(251,191,36,.28)'
+                           : sp.type==='sl' ? 'rgba(244,114,182,.28)'
+                           : 'rgba(129,140,248,.30)';
+        d.textContent = t('sp_'+sp.type);
+      }
+    }
+  }
+  if (G && (G.mode === 'stone' || G.mode === 'remove')){
+    for (let i=0;i<board.length;i++){
+      const ok = G.mode === 'stone' ? (board[i] === -1 && !stones.has(i)) : stones.has(i);
+      if (ok) cellEls[i].classList.add('focus');
+    }
+  }
+  if (G && !G.over){
+    const cur = G.players[G.turn];
+    const q = largestSquareAt(cur.id);
+    if (q.s >= 2){
+      const x1 = q.x+q.s-1, y1 = q.y+q.s-1;
+      for (let y=q.y;y<=y1;y++) for (let x=q.x;x<=x1;x++){
+        if (x!==q.x && x!==x1 && y!==q.y && y!==y1) continue;   // perimeter only
+        const cc = cellEls[idx(x,y)];
+        if (cc) cc.classList.add('sqout');
+      }
     }
   }
   if (G && G.ghost){
@@ -446,6 +593,17 @@ function renderHUD(){
   el('turnDot').style.background = COLORS[p.id % COLORS.length];
   el('turnName').textContent = p.name + (p.bot ? '' : ' · ' + t('yourTurn'));
   el('hudMid').innerHTML = `<span id="roundLbl">${t('round',{n:G.round})}</span> · <span id="clock">${clockText()}</span>`;
+  const q = G.over ? {s:0} : largestSquareAt(p.id);
+  el('hudSq').innerHTML = (G.over || q.s < 2) ? '' :
+    t('hudSq',{s:q.s, v:'<b>'+(pointsFor(q.s)>0?'+':'')+pointsFor(q.s)+'</b>'});
+  el('hudPts').textContent = t('hudRes',{p:p.pieces, c:p.coupon})
+    + (p.stones ? ' · ' + t('stoneL') + ' ' + p.stones : '')
+    + (p.steal ? ' · ' + t('stealL') + ' ' + p.steal : '');
+  el('btnBuyCp').textContent = t('buyCp');
+  el('btnStone').textContent = t('stoneL');
+  el('btnUnstone').textContent = t('unstone');
+  el('btnSteal').textContent = t('stealL');
+  el('btnPass').textContent = t('pass');
 }
 
 function clockText(){
@@ -480,11 +638,13 @@ function log(msg){
 function startGame(nPlayers, nBots, timerSec){
   W = H = nPlayers <= 2 ? 14 : (nPlayers === 3 ? 17 : 20);
   board = new Array(W*H).fill(-1);
+  stones = new Set(); specials = []; tiles = [];
   const players = [];
   for (let i=0;i<nPlayers;i++){
     players.push({
       id:i, name: i===0 ? t('you') : (i < nBots+1 ? t('bot')+' '+(i) : t('player')+' '+(i+1)),
-      bot: i>0 && i<=nBots, coupon:1, score:0, side:0, base:{x:0,y:0}
+      bot: i>0 && i<=nBots, coupon:1, pieces:3, stones:0, steal:0,
+      score:0, side:0, base:{x:0,y:0}
     });
   }
   // seed bases far apart
@@ -502,11 +662,13 @@ function startGame(nPlayers, nBots, timerSec){
     spots.push(best);
     players[i].base = best;
     board[idx(best.x,best.y)] = i;
+    tiles.push({pid:i, cells:[idx(best.x,best.y)]});
   }
+  specials = genSpecials(spots);
   G = {
     players, round:1, turn:0, queue:newQueue(nPlayers), cur:null, oriI:0, flipped:false,
     ghost:null, timerOn: timerSec>0, timerSec, timeLeft: timerSec, tick:null,
-    over:false,
+    over:false, mode:'place', buy:false,
     curOri(){ const o = orientations(G.cur); return o[G.oriI % o.length]; }
   };
   el('setup').classList.add('hide');
@@ -529,7 +691,7 @@ function beginTurn(){
   }
   G.ghost = bestAnchor(G.cur, p.id);
   renderHUD(); renderTray(); paintBoard(); updateControls();
-  if (p.bot){ stopClock(); setTimeout(botMove, 650); }
+  if (p.bot){ stopClock(); setTimeout(botTurn, 650); }
   else startClock();
 }
 
@@ -591,7 +753,17 @@ function clampAnchor(a){
 function onCellClick(x,y){
   const p = G.players[G.turn];
   if (p.bot || G.over) return;
+  const i0 = idx(x,y);
+  if (G.buy){ buyCell(x,y); return; }
+  if (G.mode === 'stone'){ dropStone(x,y); return; }
+  if (G.mode === 'remove'){ clearStone(i0); return; }
+  if (G.mode === 'steal'){ trySteal(i0); return; }
   const ori = G.curOri();
+  if (G.ghost && G.mode === 'place'){
+    for (const [cx,cy] of ori){
+      if (G.ghost.x+cx === x && G.ghost.y+cy === y){ commit(); return; }   // tap the ghost again to drop it
+    }
+  }
   const ox = Math.floor((tileW(ori)-1)/2), oy = Math.floor((tileH(ori)-1)/2);
   let a = clampAnchor({x:x-ox, y:y-oy});
   if (!legal(ori, p.id, a)){
@@ -634,14 +806,18 @@ function flipCur(){
 
 function commit(){
   const p = G.players[G.turn];
-  if (!ghostValid()){ flashBad(); return; }
+  if (G.buy || !ghostValid()){ flashBad(); return; }
   const ori = G.curOri();
-  let n = 0;
+  let n = 0; const cells = [];
   for (const [cx,cy] of ori){
     const x = G.ghost.x+cx, y = G.ghost.y+cy;
-    board[idx(x,y)] = p.id; n++;
+    const i = idx(x,y);
+    board[i] = p.id; cells.push(i); n++;
   }
+  tiles.push({pid:p.id, cells});
   log(`${p.name}: ${t('placed',{n})}`);
+  checkSpecials(p);
+  G.mode = 'place';
   updateControls();
   nextTurn();
 }
@@ -653,12 +829,88 @@ function flashBad(){
 }
 
 function updateControls(){
-  const human = G && !G.over && !G.players[G.turn].bot;
-  el('btnRot').disabled = !human;
-  el('btnFlip').disabled = !human;
-  el('btnPlace').disabled = !human || !ghostValid();
-  el('btnCoupon').disabled = !human || G.players[G.turn].coupon<=0;
-  document.querySelectorAll('#pad button').forEach(b=> b.disabled = !human);
+  const live = G && !G.over;
+  const human = live && !G.players[G.turn].bot;
+  const p = live ? G.players[G.turn] : null;
+  const buying = live && G.buy;
+  const act = human && !buying;
+  el('btnRot').disabled = !act;
+  el('btnFlip').disabled = !act;
+  el('btnPlace').disabled = !act || !ghostValid();
+  el('btnCoupon').disabled = !act || p.coupon <= 0;
+  el('btnBuyCp').disabled = !act || p.pieces < 1;
+  el('btnStone').disabled = !act || p.stones < 1;
+  el('btnUnstone').disabled = !act || p.pieces < 1 || stones.size === 0;
+  el('btnSteal').disabled = !act || p.steal < 1;
+  const tip = !live ? '' : (G.mode === 'stone' ? t('modeStone') : G.mode === 'remove' ? t('modeRemove') : G.mode === 'steal' ? t('modeSteal') : '');
+  el('modeTip').textContent = tip;
+  el('modeTip').classList.toggle('hide', !tip);
+  el('btnStone').classList.toggle('on', live && G.mode === 'stone');
+  el('btnUnstone').classList.toggle('on', live && G.mode === 'remove');
+  el('btnSteal').classList.toggle('on', live && G.mode === 'steal');
+  document.querySelectorAll('#pad button').forEach(b=> b.disabled = !act);
+  el('btnPass').disabled = !human || !buying;
+}
+
+/* ---------------- tactics: coupon, stones, steal ---------------- */
+function setMode(m){
+  if (!G || G.over) return;
+  G.mode = (G.mode === m) ? 'place' : m;
+  if (G.mode !== 'place') G.ghost = null;
+  if (G.mode === 'steal') log(t('stealPick'));
+  paintBoard(); updateControls();
+}
+
+function buyCoupon(){
+  if (!G || G.over || G.buy) return;
+  const p = G.players[G.turn];
+  if (p.bot || p.pieces < 1) return;
+  p.pieces--; p.coupon++;
+  log(`${p.name}: ${t('buyOn')}`);
+  renderHUD(); updateControls();
+  openCoupon();
+}
+
+function dropStone(x,y){
+  const p = G.players[G.turn], i = idx(x,y);
+  if (p.stones < 1 || board[i] !== -1 || stones.has(i)){ flashBad(); return; }
+  stones.add(i); p.stones--;
+  log(`${p.name}: ${t('stonePlaced')}`);
+  G.mode = 'place'; G.ghost = bestAnchor(G.cur, p.id);
+  renderHUD(); paintBoard(); updateControls();
+}
+
+function clearStone(i){
+  const p = G.players[G.turn];
+  if (!stones.has(i) || p.pieces < 1){ flashBad(); return; }
+  stones.delete(i); p.pieces--;
+  log(`${p.name}: ${t('stoneGone')}`);
+  G.mode = 'place'; G.ghost = bestAnchor(G.cur, p.id);
+  renderHUD(); paintBoard(); updateControls();
+}
+
+function trySteal(i){
+  const p = G.players[G.turn];
+  if (p.steal < 1 || board[i] === -1 || board[i] === p.id){ flashBad(); return; }
+  const ti = tiles.findIndex(t2 => t2.pid === board[i] && t2.cells.indexOf(i) >= 0);
+  if (ti < 0 || tiles[ti].cells.length < 2){ flashBad(); return; }   // bases cannot be stolen
+  const tl = tiles[ti];
+  for (const c of tl.cells) board[c] = -1;
+  const shape = norm(tl.cells.map(c => [c % W, Math.floor(c / W)]));
+  if (!bestPlacement(shape, p.id).best){
+    for (const c of tl.cells) board[c] = tl.pid;   // cannot be re-laid: steal wasted
+    log(`${p.name}: ${t('stealNone')}`);
+    G.mode = 'place'; paintBoard(); updateControls();
+    return;
+  }
+  tiles.splice(ti,1);
+  p.steal--;
+  G.queue.unshift(G.cur);
+  G.cur = shape; G.oriI = 0;
+  G.ghost = bestAnchor(G.cur, p.id);
+  G.mode = 'place';
+  log(`${p.name}: ${t('stole',{n:tl.cells.length})}`);
+  renderHUD(); renderTray(); paintBoard(); updateControls();
 }
 
 /* ---------------- coupon ---------------- */
@@ -713,44 +965,204 @@ function evalPlacement(ori, a, p){
   return side*1000 + adj*18 + cells.length*10;
 }
 
+function bestPlacement(cells, pid){
+  let best = null, bestS = -1e9;
+  for (const ori of orientations(cells)){
+    const w = tileW(ori), h = tileH(ori);
+    for (let y=0; y<=H-h; y++) for (let x=0; x<=W-w; x++){
+      if (!legal(ori, pid, {x,y})) continue;
+      const s = evalPlacement(ori, {x,y}, pid) + Math.random()*6;
+      if (s > bestS){ bestS = s; best = {ori, a:{x,y}}; }
+    }
+  }
+  return {best, bestS};
+}
+
+function botStone(p){
+  let best = null, bestS = 0;
+  for (let y=0;y<H;y++) for (let x=0;x<W;x++){
+    const i = idx(x,y);
+    if (board[i] !== -1 || stones.has(i)) continue;
+    let mine = 0, riv = 0;
+    for (const [dx,dy] of NB4){
+      if (!inB(x+dx,y+dy)) continue;
+      const o = board[idx(x+dx,y+dy)];
+      if (o === p.id) mine++; else if (o >= 0) riv++;
+    }
+    if (mine > 0) continue;                      // never block my own edge
+    for (const [dx,dy] of [[1,1],[1,-1],[-1,1],[-1,-1]]){   // corners of a rival square
+      if (!inB(x+dx,y+dy)) continue;
+      const o = board[idx(x+dx,y+dy)];
+      if (o >= 0 && o !== p.id) riv += 0.5;
+    }
+    const sp = specials.some(s => s.i === i && !s.used) ? 3 : 0;
+    const sc = riv*2 + sp;
+    if (sc > bestS){ bestS = sc; best = {x,y}; }
+  }
+  if (best && bestS >= 3){
+    stones.add(idx(best.x,best.y)); p.stones--;
+    log(`${p.name}: ${t('stonePlaced')}`);
+    paintBoard();
+  }
+}
+
+function botSteal(p){
+  const cand = tiles.filter(t2 => t2.pid !== p.id && t2.cells.length >= 3);
+  if (!cand.length) return;
+  // pick the theft that shrinks the victim's square most
+  let tl = null, bestDrop = 0;
+  for (const c of cand){
+    const v = c.pid, before = largestSquare(v);
+    for (const cidx of c.cells){ const keep = board[cidx]; board[cidx] = -1; }
+    const after = largestSquare(v);
+    for (const cidx of c.cells) board[cidx] = v;
+    if (before - after > bestDrop){ bestDrop = before - after; tl = c; }
+  }
+  if (!tl || bestDrop < 1) return;
+  const victim = G.players[tl.pid];
+  if (!victim || largestSquare(victim.id) < 3) return;
+  for (const c of tl.cells) board[c] = -1;
+  const shape = norm(tl.cells.map(c => [c % W, Math.floor(c / W)]));
+  if (!bestPlacement(shape, p.id).best){
+    for (const c of tl.cells) board[c] = tl.pid;
+    return;
+  }
+  tiles.splice(tiles.indexOf(tl),1);
+  p.steal--;
+  G.queue.unshift(G.cur);
+  G.cur = shape; G.oriI = 0;
+  log(`${p.name}: ${t('stole',{n:tl.cells.length})}`);
+  paintBoard();
+}
+
+function botCoupon(p){
+  if (p.coupon < 1 || G.queue.length < 3) return;
+  const cur = bestPlacement(G.cur, p.id).bestS;
+  let bi = -1, bs = cur + 250;
+  for (let i=0;i<3;i++){
+    const s = bestPlacement(G.queue[i], p.id).bestS;
+    if (s > bs){ bs = s; bi = i; }
+  }
+  if (bi < 0) return;
+  const skipped = G.queue.splice(0,3);
+  const picked = skipped.splice(bi,1)[0];
+  G.queue.push(...skipped);
+  G.cur = picked; G.oriI = 0;
+  p.coupon--;
+  log(`${p.name}: ${t('coupon')}`);
+}
+
+function botBuy(){
+  if (!G || !G.buy || G.over) return;
+  const p = G.players[G.turn];
+  let guard = 0;
+  while (p.pieces > 1 && guard++ < 500){
+    const before = largestSquare(p.id);
+    let best = null, bs = before;
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++){
+      if (!legal([[0,0]], p.id, {x,y})) continue;
+      board[idx(x,y)] = p.id;
+      const s = largestSquare(p.id);
+      board[idx(x,y)] = -1;
+      if (s > bs){ bs = s; best = {x,y}; }
+    }
+    if (!best) break;
+    board[idx(best.x,best.y)] = p.id;
+    tiles.push({pid:p.id, cells:[idx(best.x,best.y)]});
+    p.pieces--;
+    checkSpecials(p);
+  }
+  paintBoard();
+  G.turn++;
+  if (G.turn >= G.players.length){ finishGame(); return; }
+  beginBuyTurn();
+}
+
+function botTurn(){
+  if (!G || G.over) return;
+  const p = G.players[G.turn];
+  if (p.stones > 0) botStone(p);
+  if (p.steal > 0) botSteal(p);
+  if (p.coupon > 0) botCoupon(p);
+  botMove();
+}
+
 function botMove(){
   if (G.over) return;
   const p = G.players[G.turn];
-  const oris = orientations(G.cur);
-  let best = null, bestS = -1e9;
-  for (const ori of oris){
-    const w = tileW(ori), h = tileH(ori);
-    for (let y=0; y<=H-h; y++) for (let x=0; x<=W-w; x++){
-      const a = {x,y};
-      if (!legal(ori, p.id, a)) continue;
-      const s = evalPlacement(ori, a, p.id) + Math.random()*8;
-      if (s > bestS){ bestS = s; best = {ori, a}; }
-    }
-  }
+  const {best} = bestPlacement(G.cur, p.id);
   if (!best){ log(`${p.name}: ${t('noMove')}`); nextTurn(); return; }
-  for (const [cx,cy] of best.ori) board[idx(best.a.x+cx, best.a.y+cy)] = p.id;
+  const cells = [];
+  for (const [cx,cy] of best.ori){
+    const i = idx(best.a.x+cx, best.a.y+cy);
+    board[i] = p.id; cells.push(i);
+  }
+  tiles.push({pid:p.id, cells});
   log(`${p.name}: ${t('placed',{n:best.ori.length})}`);
+  checkSpecials(p);
   paintBoard();
   nextTurn();
 }
 
-/* ---------------- end ---------------- */
+/* ---------------- final buy phase ---------------- */
 function endGame(){
+  if (!G) return;
+  stopClock();
+  G.mode = 'place'; G.ghost = null;
+  if (!G.players.some(p => p.pieces > 0)){ finishGame(); return; }
+  G.buy = true; G.turn = 0; G.oriI = 0; G.cur = [[0,0]];
+  el('buyBar').classList.remove('hide');
+  log(t('buyH'));
+  beginBuyTurn();
+}
+
+function beginBuyTurn(){
+  if (!G || G.over) return;
+  if (G.turn >= G.players.length){ finishGame(); return; }
+  const p = G.players[G.turn];
+  G.ghost = null;
+  renderHUD(); paintBoard(); updateControls();
+  el('buyMsg').textContent = t('buyMsg',{n:p.pieces});
+  if (p.bot){ stopClock(); setTimeout(botBuy, 420); }
+}
+
+function buyCell(x,y){
+  const p = G.players[G.turn];
+  if (!G || !G.buy || G.over || p.bot || p.pieces < 1) return;
+  if (!legal([[0,0]], p.id, {x,y})){ flashBad(); return; }
+  board[idx(x,y)] = p.id;
+  tiles.push({pid:p.id, cells:[idx(x,y)]});
+  p.pieces--;
+  checkSpecials(p);
+  log(`${p.name}: ${t('buyCell')}`);
+  renderHUD(); paintBoard(); updateControls();
+  el('buyMsg').textContent = t('buyMsg',{n:p.pieces});
+  if (p.pieces < 1) passBuy();
+}
+
+function passBuy(){
+  if (!G || !G.buy || G.over) return;
+  G.turn++;
+  if (G.turn >= G.players.length){ finishGame(); return; }
+  beginBuyTurn();
+}
+
+/* ---------------- end ---------------- */
+function finishGame(){
   G.over = true;
   stopClock();
   G.ghost = null;
+  G.buy = false;
+  el('buyBar').classList.add('hide');
   paintBoard();
   const rows = G.players.map(p => {
     const s = largestSquare(p.id);
-    return {p, s, pts: pointsFor(s)};
+    return {p, s, sq: pointsFor(s), bank: p.pieces, pts: pointsFor(s) + p.pieces};
   });
   const maxSide = Math.max(...rows.map(r=>r.s));
   let winners = rows.filter(r=>r.s===maxSide);
   const bonus = 3;
-  if (winners.length > 0){
-    const share = bonus / winners.length;
-    rows.forEach(r=>{ if (r.s===maxSide) r.pts += share; });
-  }
+  rows.forEach(r=>{ if (r.s === maxSide) r.pts += bonus; });   // tied leaders each take the full +3
   rows.sort((a,b)=>b.pts-a.pts);
   const top = rows[0].pts;
   const champs = rows.filter(r=>r.pts===top);
@@ -759,7 +1171,7 @@ function endGame(){
   card.innerHTML = `<h2>${t('results')}</h2>` +
     rows.map(r=>`<div class="row">
       <span class="nm"><span class="dot" style="background:${COLORS[r.p.id%COLORS.length]}"></span>${r.p.name}</span>
-      <span class="det">${t('largest')} ${r.s}×${r.s}</span>
+      <span class="det">${t('largest')} ${r.s}×${r.s} (${r.sq>0?'+':''}${r.sq})${r.s===maxSide?' · '+t('bonusL')+' +3':''} · ${t('piecesL')} ${r.bank}</span>
       <span class="pts">${r.pts>0?'+':''}${Math.round(r.pts*10)/10} ${t('points')}</span>
     </div>`).join('') +
     `<div class="big">${champs.length>1 ? t('tie') : t('winner',{n:champs[0].p.name})}</div>
@@ -777,20 +1189,21 @@ function endGame(){
 /* ---------------- rules ---------------- */
 const RULES = {
   zh: `<h3>目標</h3>
-<p>九個回合，每人每回合放一塊草皮。終局只計算你<b>最大的一塊實心正方形</b>——不是總面積，是那塊方塊的邊長。方塊最大的人勝出。</p>
+<p>九個回合，每人每回合放一塊草皮，之後有一個終局買格階段。終局總分 = <b>最大實心方塊的分數</b> + <b>剩餘手分</b> + <b>最大方塊獎 3 分</b>。方塊指邊長，不是總面積。</p>
 
 <h3>棋盤與草皮</h3>
 <ul>
 <li>棋盤按人數放大：二人 14×14、三人 17×17、四人 20×20。</li>
 <li>每人在自己的起點格開始，第一塊草皮必須貼住起點。</li>
-<li>每人共九塊草皮，全部由同一個公開牌堆按固定次序派出。次序人人可見，所以可以數牌，推算自己下一步會拿到甚麼。</li>
+<li>每人共九塊草皮，全部由同一個公開牌堆按固定次序派出。次序人人可見，可以數牌推算下一步。</li>
 </ul>
 
 <h3>放置規則</h3>
 <ul>
-<li>新草皮至少要有一格與自己的地盤邊對邊相接；斜角相接不算。</li>
-<li>新草皮任何一格都不可與對手的草皮邊對邊接觸；斜角相接可以。</li>
-<li>不可重疊、不可出界。無處可放，該塊作廢。</li>
+<li>新草皮至少要有一格與自己的地盤邊對邊相接；斜角不算。</li>
+<li>新草皮任何一格都不可與對手的草皮邊對邊接觸；斜角可以。</li>
+<li>任何一格都不可與<b>石頭</b>邊對邊接觸。</li>
+<li>不可重疊、不可出界。真正無處可放，該塊作廢。</li>
 </ul>
 
 <h3>計分</h3>
@@ -799,51 +1212,95 @@ const RULES = {
 <tr><th>方塊</th><th>2×2</th><th>3×3</th><th>4×4</th><th>5×5</th><th>6×6</th><th>7×7</th><th>8×8+</th></tr>
 <tr><td>分數</td><td>−3</td><td>−2</td><td>−1</td><td class="z">0</td><td>+1</td><td>+2</td><td>+3</td></tr>
 </table>
-<p>連一塊 2×2 都沒有，得 −4 分。</p>
-<p><b>5×5 是零分，這是全局的槓桿。</b>守着一塊安全的 4×4 是 −1；敢衝 6×6 是 +1，但每長高一格，外圍就有更多格被對手的草地封住——對手不必碰你，只要站在你旁邊，那些格你就不能碰。</p>
+<p>連 2×2 都沒有，得 −4 分。<b>5×5 是零分，全局的槓桿就在這裡。</b>守一塊 4×4 是 −1；衝 6×6 是 +1，但每長高一格，外圍就有更多格被對手封住——對手不必碰你，站在你旁邊就夠。</p>
 
 <h3>最大方塊獎</h3>
-<p>棋盤上擁有最大方塊的人額外 +3 分；並列則平分。</p>
+<p>棋盤上擁有最大方塊的人額外 +3 分；若幾個人並列最大，每人各得 +3（不除分）。</p>
 
-<h3>草皮調換券</h3>
-<p>每人一張，全場用一次：查看牌堆接下來三塊，任揀一塊；其餘兩塊排到隊尾。用券不消耗回合。</p>
+<h3>手分（bank）</h3>
+<p>每人開局有 3 分「手分」。手分不會消失，只會花掉；未花的手分終局直接計入總分。可以花在：買調換券（1 分）、清走石頭（1 分）、終局買格（1 分一格）。</p>
+
+<h3>特殊格（棋盤上四種）</h3>
+<p>棋盤上隨機散落特殊格，用一字標示：<b>券</b>／<b>分</b>／<b>石</b>／<b>奪</b>。<b>先到先得</b>：你任何一格草皮放到特殊格上、或貼住它任何一邊，即刻得該項獎勵，之後作廢。所以開局就要搶——但搶得太前，地盤就散，方塊做不大。</p>
+<ul>
+<li><b>券</b>：多一張調換券。</li>
+<li><b>分</b>：手分 +1。</li>
+<li><b>石</b>：多一粒石頭。</li>
+<li><b>奪</b>：多一次奪取權。</li>
+</ul>
+
+<h3>石頭（防守）</h3>
+<p>在自己回合，可以把一粒石頭放在<b>任何一格空格</b>：之後誰都不能在該格放草皮，也不能有草皮貼住它。<b>放石頭不消耗回合</b>，你仍然要照常放草皮。放完石頭會自動切回放置模式。</p>
+<p><b>清石</b>：花 1 分手分，清走棋盤上任何一粒石頭（包括對手的），同樣不消耗回合。把石頭落在對手最大方塊的缺口旁邊，可以直接把 6×6 拆成兩塊。</p>
+
+<h3>奪取（進攻）</h3>
+<p>包圍到「奪」格，得一次奪取權。用一次：按「奪取」，再點對手<b>一整塊</b>草皮——那塊草皮連格帶形歸你，即刻放到自己地盤。你原本抽到的草皮退回牌堆最前，下回合仍然拿到。搶回來的形狀放不下，奪取即作廢。奪取不消耗回合。</p>
+
+<h3>終局買格</h3>
+<p>九回合放完後進入買格：每人輪流以 1 分手分買 1 格空白格，貼着自己地盤放，用來補方塊的缺口。按「唔買，結束」跳過。買回來的格一樣受貼邊與石頭限制。</p>
+
+<h3>調換券</h3>
+<p>每人開局一張，用一次：查看牌堆接下來三塊，任揀一塊，其餘兩塊排到隊尾。用券不消耗回合。想再用，按「買券 −1」以 1 分手分買一張。</p>
 
 <h3>操作</h3>
-<p>點棋盤移動草皮，▲◀▶▼ 微調一格，⟳ 旋轉、⇄ 翻面，按「放置」確認。點得偏了，草皮會自動吸到三格內最近的合法位置。</p>`,
-  en: `<h3>Objective</h3>
-<p>Nine rounds, one tile each per round. At the end only your <b>largest solid square</b> counts — not your total area, but that block's side length. Largest square wins.</p>
+<p>點棋盤移動草皮，▲◀▶▼ 微調一格，⟳ 旋轉、⇄ 翻面，按「放置」確認。工具列：買券、石、清石、奪取——按一下進入該模式，再點棋盤執行，再按一下取消。點得偏了，草皮會自動吸到三格內最近的合法位置。</p>`,
 
-<h3>Board and tiles</h3>
+  en: `<h3>Objective</h3>
+<p>Nine rounds, one piece laid per turn, then a final buying phase. Total = <b>points of your largest solid square</b> + <b>unspent hand points</b> + <b>largest-square bonus of 3</b>. Squares are measured by side, not area.</p>
+
+<h3>Board &amp; pieces</h3>
 <ul>
-<li>The board grows with the table: 14×14 for two players, 17×17 for three, 20×20 for four.</li>
-<li>Each player starts on their own home cell; your first tile must touch it.</li>
-<li>Nine tiles each, all dealt from one open queue in a fixed order. Everyone sees the order, so you can count tiles and work out what is coming to you.</li>
+<li>The board scales with the table: 14×14 for two, 17×17 for three, 20×20 for four.</li>
+<li>Everyone starts on their own base cell; your first piece must touch it.</li>
+<li>Nine pieces each, dealt from one public deck in a fixed order. Everyone sees the order — count it and you can read the next piece.</li>
 </ul>
 
 <h3>Placement</h3>
 <ul>
-<li>A new tile must share at least one edge with your own land. Corner contact does not count.</li>
-<li>No cell of a new tile may touch a rival's land along an edge. Corner contact is allowed.</li>
-<li>No overlap, nothing off the board. If nothing fits, the tile is lost.</li>
+<li>A new piece must share at least one edge with your own turf. Corners do not count.</li>
+<li>No part of it may touch an opponent's turf edge-to-edge. Corners are allowed.</li>
+<li>No part of it may touch a <b>stone</b>.</li>
+<li>No overlap, no going off-board. If it genuinely cannot be laid, it is lost.</li>
 </ul>
 
 <h3>Scoring</h3>
-<p>Only your largest solid square is scored:</p>
+<p>Only your largest solid square counts:</p>
 <table>
-<tr><th>Side</th><th>2×2</th><th>3×3</th><th>4×4</th><th>5×5</th><th>6×6</th><th>7×7</th><th>8×8+</th></tr>
+<tr><th>Square</th><th>2×2</th><th>3×3</th><th>4×4</th><th>5×5</th><th>6×6</th><th>7×7</th><th>8×8+</th></tr>
 <tr><td>Points</td><td>−3</td><td>−2</td><td>−1</td><td class="z">0</td><td>+1</td><td>+2</td><td>+3</td></tr>
 </table>
-<p>No 2×2 at all scores −4.</p>
-<p><b>5×5 scores nothing, and that zero is the whole game.</b> Sitting on a safe 4×4 is −1. Daring a 6×6 is +1 — but every cell you grow poisons the cells beside it: a rival never has to touch you, standing next to your land is enough to make those cells unplayable.</p>
+<p>No 2×2 at all is −4. <b>5×5 is zero — that is where the whole game turns.</b> Holding a 4×4 is −1; pushing for 6×6 is +1, but every extra ring can be walled off, and a rival never has to touch you to do it — standing beside you is enough.</p>
 
 <h3>Largest-square bonus</h3>
-<p>Whoever holds the largest square on the board scores +3 more; a tie splits it.</p>
+<p>Whoever owns the biggest square on the board scores an extra 3; ties share it.</p>
+
+<h3>Hand points (bank)</h3>
+<p>Everyone starts with 3 hand points. They never expire — only get spent — and whatever is left counts at the end. Spend them on: a swap coupon (1), clearing a stone (1), or a final buy-phase cell (1 each).</p>
+
+<h3>Special cells</h3>
+<p>Four kinds are scattered on the board, marked with one character: <b>券</b> coupon, <b>分</b> points, <b>石</b> stone, <b>奪</b> steal. <b>First come, first served</b>: the moment any cell of your turf lands on a special or against any of its edges, you take it, and it is spent. So there is a race at the start — but reaching early scatters your turf and costs you the big square.</p>
+<ul>
+<li><b>券</b>: one extra swap coupon.</li>
+<li><b>分</b>: +1 hand point.</li>
+<li><b>石</b>: one extra stone.</li>
+<li><b>奪</b>: one extra steal.</li>
+</ul>
+
+<h3>Stones (defence)</h3>
+<p>On your turn, place a stone on <b>any empty cell</b>: nobody can ever build there, and no turf may sit against it. <b>Stones cost no turn</b> — you still lay a piece. The board returns to placement mode automatically.</p>
+<p><b>Clear</b>: spend 1 hand point to remove any stone, including an opponent's, also without spending your turn. Drop a stone in the notch of a rival's largest square and a 6×6 can be cut back to two smaller blocks.</p>
+
+<h3>Steal (attack)</h3>
+<p>Surrounding a <b>奪</b> cell grants one steal. Spend it: press Steal, then tap <b>one whole piece</b> of an opponent's turf — it becomes yours, shape and all, and you must re-lay it on your own turf immediately. Your own drawn piece goes back to the front of the deck, so you still get it next turn. If the stolen shape cannot be laid, the steal is wasted. Stealing costs no turn.</p>
+
+<h3>Final buy phase</h3>
+<p>After round nine each player in turn may spend 1 hand point per empty cell, placed against their own turf, to plug a notch in their square. Press Skip to stop. Bought cells obey the same touching and stone rules.</p>
 
 <h3>Swap coupon</h3>
-<p>One per player, once a game: look at the next three tiles in the queue and take any one; the other two go to the back. It does not cost you your turn.</p>
+<p>One each at the start. Spend it to look at the next three pieces, take any one, and send the other two to the back of the queue. Using it costs no turn. Press Buy −1 to get another for 1 hand point.</p>
 
 <h3>Controls</h3>
-<p>Tap the board to move the tile, ▲◀▶▼ to nudge one cell, ⟳ to rotate and ⇄ to flip, then Place. A tap that lands slightly off snaps the tile to the nearest legal spot within three cells.</p>`
+<p>Tap the board to move the piece, ▲◀▶▼ to nudge one cell, ⟳ rotate, ⇄ flip, then Place. The tool row holds Buy, Stone, Clear, Steal — press once to enter that mode, tap the board to act, press again to cancel. A slightly-off tap snaps to the nearest legal spot within three cells.</p>`,
 };
 function renderRules(){
   el('rulesH').textContent = t('rulesH');
@@ -905,6 +1362,11 @@ el('btnRot').onclick = rotateCur;
 el('btnFlip').onclick = flipCur;
 el('btnPlace').onclick = commit;
 el('btnCoupon').onclick = openCoupon;
+el('btnBuyCp').onclick = buyCoupon;
+el('btnStone').onclick = ()=> setMode('stone');
+el('btnUnstone').onclick = ()=> setMode('remove');
+el('btnSteal').onclick = ()=> setMode('steal');
+el('btnPass').onclick = passBuy;
 document.querySelectorAll('#pad button').forEach(b=>{
   b.onclick = ()=> nudge(+b.dataset.dx, +b.dataset.dy);
 });
