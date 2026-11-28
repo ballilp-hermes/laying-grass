@@ -108,6 +108,7 @@ button.ghost{background:transparent}
 .cell.sp{display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#0e1512}
 .cell.stone{background:#4a3a1c!important;display:flex;align-items:center;justify-content:center;font-size:11px;color:#f8d477}
 .cell.focus{box-shadow:inset 0 0 0 2px #fbbf24}
+.cell.seedable{outline:1px dashed rgba(255,255,255,.22);outline-offset:-1px;cursor:pointer}
 .cell.sqout{outline:2px solid rgba(255,255,255,.8);outline-offset:-2px;z-index:2}
 #pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
 #pad button{padding:10px 0;font-size:15px}
@@ -276,6 +277,8 @@ const I18N = {
     s_players:'人數', s_bots:'電腦對手', s_timer:'每步限時',
     sizeNote:'{p} 人：{g}×{g} 棋盤 · {d} 塊草皮 · 每人 {r} 回合' + ' · {s} 個特殊格',
     panHint:'棋盤較大，可左右滑動查看全境。',
+    baseStep:'放置基地', baseHint:'先喺棋盤點一格做你嘅基地，之後所有草皮都要同佢連埋一齊。',
+    basePlaced:'基地設於', baseBad:'呢格唔可以放基地',
     start:'開始', again:'再玩一次', round:'第 {n} 回合', of:'共 {n} 回合',
     you:'你', bot:'電腦', player:'玩家', coupon:'券', place:'放置', now:'現在',
     yourTurn:'輪到你', noMove:'冇位可放，這塊草皮作廢', placed:'放了 {n} 格',
@@ -314,6 +317,8 @@ const I18N = {
     s_players:'Players', s_bots:'Computer opponents', s_timer:'Turn limit',
     sizeNote:'{p} players: {g}×{g} board · {d} tiles · {r} rounds each · {s} specials',
     panHint:'Wide board — swipe sideways to see all of it.',
+    baseStep:'Place your base', baseHint:'Tap any open cell for your base — every turf you lay has to connect back to it.',
+    basePlaced:'base at', baseBad:'That cell cannot hold a base',
     start:'Start', again:'Play again', round:'Round {n}', of:'of {n}',
     you:'You', bot:'Bot', player:'Player', coupon:'Swap', place:'Place', now:'NOW',
     yourTurn:'Your turn', noMove:'Nowhere to go — that tile is lost', placed:'Placed {n} cells',
@@ -597,6 +602,7 @@ function paintBoard(){
                            : 'rgba(129,140,248,.30)';
         d.textContent = t('sp_'+sp.type);
       }
+      if (G && G.seeding && baseLegal(i % W, Math.floor(i / W))) d.classList.add('seedable');
     }
   }
   if (G && (G.mode === 'stone' || G.mode === 'remove')){
@@ -642,6 +648,18 @@ function makeMini(cells, cls){
 }
 
 function renderHUD(){
+  if (G.seeding){
+    const sp = G.players[G.seed];
+    el('turnDot').style.background = COLORS[sp.id % COLORS.length];
+    el('turnName').textContent = sp.name + (sp.bot ? '' : ' · ' + t('yourTurn'));
+    el('hudMid').innerHTML = `<span id="roundLbl">${t('baseStep')} ${sp.id+1}/${G.players.length}</span> · <span id="clock">${t('noTimer')}</span>`;
+    el('hudSq').innerHTML = '';
+    el('hudPts').textContent = t('baseHint');
+    el('btnBuyCp').textContent = t('buyCp'); el('btnStone').textContent = t('stoneL');
+    el('btnUnstone').textContent = t('unstone'); el('btnSteal').textContent = t('stealL');
+    el('btnPass').textContent = t('pass');
+    return;
+  }
   const p = G.players[G.turn];
   el('turnDot').style.background = COLORS[p.id % COLORS.length];
   el('turnName').textContent = p.name + (p.bot ? '' : ' · ' + t('yourTurn'));
@@ -666,6 +684,7 @@ function clockText(){
 
 function renderTray(){
   el('curGrid').innerHTML = '';
+  if (!G.cur){ el('curCap').textContent = t('baseStep'); el('nextWrap').innerHTML = ''; return; }
   el('curGrid').appendChild(makeMini(G.curOri()));
   el('curCap').textContent = t('now');
   const nw = el('nextWrap');
@@ -699,31 +718,15 @@ function startGame(nPlayers, nBots, timerSec){
     players.push({
       id:i, name: i===0 ? t('you') : (i < nBots+1 ? t('bot')+' '+(i) : t('player')+' '+(i+1)),
       bot: i>0 && i<=nBots, coupon:1, pieces:3, stones:0, steal:0,
-      score:0, side:0, base:{x:0,y:0}
+      score:0, side:0, base:null
     });
   }
-  // seed bases far apart
-  const spots = [];
-  const tries = 400;
-  for (let i=0;i<players.length;i++){
-    let best=null, bestD=-1;
-    for (let k=0;k<tries;k++){
-      const x = 2+Math.floor(Math.random()*(W-4)), y = 2+Math.floor(Math.random()*(H-4));
-      let d = 1e9;
-      for (const s of spots) d = Math.min(d, Math.max(Math.abs(s.x-x), Math.abs(s.y-y)));
-      if (d>bestD){ bestD=d; best={x,y}; }
-      if (bestD >= Math.max(5, Math.round(W/3))) break;
-    }
-    spots.push(best);
-    players[i].base = best;
-    board[idx(best.x,best.y)] = i;
-    tiles.push({pid:i, cells:[idx(best.x,best.y)]});
-  }
-  specials = genSpecials(spots, cfg);
+  // bases are chosen by the players in a short placement phase, see beginSeed()
+  specials = genSpecials([], cfg);
   G = {
     players, round:1, turn:0, queue:newQueue(nPlayers), cur:null, oriI:0, flipped:false,
     ghost:null, timerOn: timerSec>0, timerSec, timeLeft: timerSec, tick:null,
-    over:false, mode:'place', buy:false,
+    over:false, mode:'place', buy:false, seeding:true, seed:0,
     curOri(){ const o = orientations(G.cur); return o[G.oriI % o.length]; }
   };
   el('setup').classList.add('hide');
@@ -731,9 +734,66 @@ function startGame(nPlayers, nBots, timerSec){
   el('overlay').classList.add('hide');
   el('log').innerHTML = '';
   buildBoard();
-  beginTurn();
+  beginSeed();
 }
 
+/* ---------------- base placement (before round 1) ---------------- */
+function baseLegal(x,y){
+  if (!inB(x,y)) return false;
+  const i = idx(x,y);
+  if (board[i] >= 0 || stones.has(i)) return false;
+  if (specials.some(sp => sp.i === i && !sp.used)) return false;   // specials stay contested
+  return true;
+}
+
+function beginSeed(){
+  G.mode = 'base'; G.ghost = null; G.cur = null; G.buy = false;
+  const p = G.players[G.seed];
+  G.turn = G.seed;
+  renderHUD(); renderTray(); paintBoard(); updateControls();
+  if (p.bot){ stopClock(); setTimeout(botBase, 480); }
+}
+
+function botBase(){
+  if (!G || !G.seeding || G.over) return;
+  if (!G.players[G.seed].bot) return;   // never place a base on a human's behalf
+  const cx = (W-1)/2, cy = (H-1)/2;
+  let best = null, bestScore = -1e9;
+  const reach = W*0.32;          // stay inside the contested middle, never the rim
+  for (let y=1;y<H-1;y++) for (let x=1;x<W-1;x++){
+    if (!baseLegal(x,y)) continue;
+    if (Math.max(Math.abs(cx-x), Math.abs(cy-y)) > reach) continue;
+    let dmin = 1e9;
+    for (const q of G.players) if (q.base)
+      dmin = Math.min(dmin, Math.max(Math.abs(q.base.x-x), Math.abs(q.base.y-y)));
+    if (dmin === 1e9) dmin = W;
+    const dc = Math.max(Math.abs(cx-x), Math.abs(cy-y));
+    // keep clear of rival bases but stay in the middle band, where the specials sit
+    const sc = dmin*1.5 - dc*0.35 + Math.random()*0.5;
+    if (sc > bestScore){ bestScore = sc; best = {x,y}; }
+  }
+  if (best) placeBase(best.x, best.y);
+}
+
+function placeBase(x,y){
+  if (!G || !G.seeding) return;
+  const p = G.players[G.seed];
+  if (!baseLegal(x,y)){
+    if (!p.bot) log(t('baseBad'));
+    return;
+  }
+  p.base = {x,y};
+  board[idx(x,y)] = p.id;
+  tiles.push({pid:p.id, cells:[idx(x,y)]});
+  log(`${p.name}: ${t('basePlaced')} ${x+1},${y+1}`);
+  G.seed++;
+  if (G.seed >= G.players.length){
+    G.seeding = false; G.mode = 'place'; G.round = 1; G.turn = 0;
+    paintBoard(); beginTurn();
+  } else {
+    paintBoard(); beginSeed();
+  }
+}
 function beginTurn(){
   if (G.over) return;
   if (G.buy){ beginBuyTurn(); return; }
@@ -808,6 +868,7 @@ function clampAnchor(a){
 }
 
 function onCellClick(x,y){
+  if (G && G.seeding){ if (!G.players[G.seed].bot) placeBase(x,y); return; }
   const p = G.players[G.turn];
   if (p.bot || G.over) return;
   const i0 = idx(x,y);
@@ -887,6 +948,13 @@ function flashBad(){
 
 function updateControls(){
   const live = G && !G.over;
+  if (live && G.seeding){
+    ['btnRot','btnFlip','btnPlace','btnCoupon','btnBuyCp','btnStone','btnUnstone','btnSteal']
+      .forEach(k => el(k).disabled = true);
+    el('modeTip').textContent = t('baseHint');
+    el('modeTip').classList.remove('hide');
+    return;
+  }
   const human = live && !G.players[G.turn].bot;
   const p = live ? G.players[G.turn] : null;
   const buying = live && G.buy;
@@ -1255,7 +1323,7 @@ const RULES = {
 <li><b>2–3 人</b>：15×15 或 16×16 棋盤，牌堆 36 塊（二人各 18 回合、三人各 12 回合），2–3 個特殊格擺正中央，開局三兩步就撞。</li>
 <li><b>4–5 人</b>：20×20 棋盤，牌堆 60 塊（各 12–15 回合），4–5 個特殊格平均分佈在中圈。</li>
 <li><b>6–9 人</b>：25×25 至 30×30 棋盤，完整 96 塊牌堆（各 10–16 回合），標準分佈。</li>
-<li>每人在自己的起點格開始，第一塊草皮必須貼住起點。</li>
+<li><b>開局先放基地</b>：每人輪流在棋盤上自由揀一格，放自己 1×1 的基地——沒有自動分配，也沒有規定誰先擺邊。想爭中圈的特殊格就擺近中央，想穩守一方就擺邊；之後每一塊草皮都要沿邊接住自己的地盤。基地不可以放在特殊格上。</li>
 <li>草皮由同一個公開牌堆按固定次序派出，次序人人可見，可以數牌推算下一步。回合數 = 牌堆 ÷ 人數，人越多，每人回合越少。</li>
 </ul>
 
@@ -1315,7 +1383,7 @@ const RULES = {
 <li><b>2–3 players</b>: 15×15 or 16×16, 36-tile deck (18 rounds each for two, 12 for three), 2–3 specials stacked on the centre so the first clash comes within a few moves.</li>
 <li><b>4–5 players</b>: 20×20, 60-tile deck (12–15 rounds each), 4–5 specials spread evenly around the mid-board.</li>
 <li><b>6–9 players</b>: 25×25 to 30×30, the full 96-tile deck (10–16 rounds each), standard spread.</li>
-<li>Everyone starts on their own base cell; your first piece must touch it.</li>
+<li><b>Your base comes first.</b> Before round one, each player in turn taps any open cell to plant their own 1×1 base — nothing is assigned, no corner is reserved. Sit near the centre to fight for the specials, sit near an edge to build in peace; every turf you lay afterwards must connect back to your own territory. A base cannot be planted on a special cell.</li>
 <li>Nine pieces each, dealt from one public deck in a fixed order. Everyone sees the order — count it and you can read the next piece.</li>
 </ul>
 
