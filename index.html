@@ -368,7 +368,8 @@ function largestSquare(p){
   for (let y=1;y<=H;y++) for (let x=1;x<=W;x++){
     if (board[idx(x-1,y-1)] === p){
       const i = y*(W+1)+x;
-      dp[i] = 1 + Math.min(dp[i-1], dp[i-W-1], dp[i-W]);
+      const st = W+1;
+      dp[i] = 1 + Math.min(dp[i-1], dp[i-st], dp[i-st-1]);
       if (dp[i] > best) best = dp[i];
     }
   }
