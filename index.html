@@ -97,7 +97,7 @@ button.ghost{background:transparent}
 #rulesCard .z{color:var(--bad);font-weight:700}
 #rulesCard tr.hi td{background:#1b2a22}
 #tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
-#tools button{padding:9px 0;font-size:12px}
+#tools button{padding:9px 2px;font-size:11.5px;line-height:1.15;letter-spacing:0}
 #tools button.on{box-shadow:inset 0 0 0 2px var(--accent)}
 #modeTip{margin-top:8px;padding:7px 10px;border-radius:8px;background:rgba(251,191,36,.12);
   color:#fbbf24;font-size:12px;line-height:1.4;text-align:center}
@@ -332,7 +332,7 @@ const I18N = {
     tap:'Tap the board to aim, tap it again to lay the tile; ⟳ ⇄ to turn',
     baseRule:'Your first tile must touch your start cell',
     rules:'Rules', close:'Close', rulesH:'How to play',
-    buyCp:'Buy swap −1', stoneL:'Stone', unstone:'Clear stone −1', stealL:'Steal',
+    buyCp:'Buy swap −1', stoneL:'S · Stone', unstone:'Clear −1', stealL:'T · Steal',
     hudRes:'bank {p} · swap {c}',
     sp_cp:'C', sp_pc:'P', sp_st:'S', sp_sl:'T',
     claimed:'enclosed a special ({x})', gotCp:'gains a swap coupon', gotPc:'gains 1 point',
@@ -1413,19 +1413,19 @@ const RULES = {
 <p>Everyone starts with 3 hand points. They never expire — only get spent — and whatever is left counts at the end. Spend them on: a swap coupon (1), clearing a stone (1), or a final buy-phase cell (1 each).</p>
 
 <h3>Special cells</h3>
-<p>Four kinds are scattered on the board, marked with one character: <b>券</b> coupon, <b>分</b> points, <b>石</b> stone, <b>奪</b> steal. <b>First come, first served</b>: the moment any cell of your turf lands on a special or against any of its edges, you take it, and it is spent. So there is a race at the start — but reaching early scatters your turf and costs you the big square.</p>
+<p>Four kinds are scattered on the board, each marked with the same single letter you will see in the cell: <b>C</b> coupon, <b>P</b> point, <b>S</b> stone, <b>T</b> steal. <b>First come, first served</b>: the moment any cell of your turf lands on a special or against any of its edges, you take it, and it is spent. So there is a race at the start — but reaching early scatters your turf and costs you the big square.</p>
 <ul>
-<li><b>券</b>: one extra swap coupon.</li>
-<li><b>分</b>: +1 hand point.</li>
-<li><b>石</b>: one extra stone.</li>
-<li><b>奪</b>: one extra steal.</li>
+<li><b>C</b> (coupon): one extra swap coupon.</li>
+<li><b>P</b> (point): +1 hand point.</li>
+<li><b>S</b> (stone): one extra stone — the defensive tool.</li>
+<li><b>T</b> (theft): one extra steal — the attacking tool.</li>
 </ul>
 
-<h3>Stones (defence)</h3>
+<h3>Stones (defence) &middot; the S cell</h3>
 <p>On your turn, place a stone on <b>any empty cell</b>: nobody can ever build there, and no turf may sit against it. <b>Stones cost no turn</b> — you still lay a piece. The board returns to placement mode automatically.</p>
 <p><b>Clear</b>: spend 1 hand point to remove any stone, including an opponent's, also without spending your turn. Drop a stone in the notch of a rival's largest square and a 6×6 can be cut back to two smaller blocks.</p>
 
-<h3>Steal (attack)</h3>
+<h3>Steal (attack) &middot; the T cell</h3>
 <p>Surrounding a <b>奪</b> cell grants one steal. Spend it: press Steal, then tap <b>one whole piece</b> of an opponent's turf — it becomes yours, shape and all, and you must re-lay it on your own turf immediately. Your own drawn piece goes back to the front of the deck, so you still get it next turn. If the stolen shape cannot be laid, the steal is wasted. Stealing costs no turn.</p>
 
 <h3>Final buy phase</h3>
