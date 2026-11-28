@@ -32,6 +32,7 @@ button.ghost{background:transparent}
 #setup p{color:var(--dim);font-size:12px;line-height:1.55;margin:6px 0 14px}
 .opt{margin-bottom:14px}
 .opt .lbl{font-size:12px;color:var(--dim);margin-bottom:6px}
+.note{font-size:11.5px;line-height:1.45;color:var(--dim);margin:-8px 0 14px;padding-left:2px}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg button{flex:1;min-width:52px;padding:8px 6px;font-size:13px}
 .seg button.on{background:var(--accent);color:#06120c;border-color:var(--accent);font-weight:600}
@@ -55,7 +56,10 @@ button.ghost{background:transparent}
   border-radius:14px;padding:6px;margin-bottom:8px}
 #board{display:grid;grid-template-columns:repeat(20,1fr);gap:1px;aspect-ratio:1/1;width:100%;
   background:#0a0f0d;border-radius:9px;overflow:hidden;touch-action:manipulation}
-.cell{background:#121b16;position:relative;aspect-ratio:1;min-height:22px}
+.cell{background:#121b16;position:relative;aspect-ratio:1;min-height:0}
+#boardWrap{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
+#board.wide{width:max-content;aspect-ratio:auto;margin:0 auto}
+#panHint{margin-top:6px}
 .cell.own{box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
 .cell.base:after{content:"";position:absolute;inset:26%;border-radius:50%;
   border:2px solid rgba(255,255,255,.85)}
@@ -150,6 +154,7 @@ button.ghost{background:transparent}
     <div class="lbl" id="s_players">人數</div>
     <div class="seg" id="segPlayers"></div>
   </div>
+  <div class="note" id="sizeNote"></div>
   <div class="opt">
     <div class="lbl" id="s_bots">電腦對手</div>
     <div class="seg" id="segBots"></div>
@@ -173,6 +178,7 @@ button.ghost{background:transparent}
   </div>
 
   <div id="boardWrap"><div id="board"></div></div>
+  <div id="panHint" class="note hide"></div>
 
   <div id="tray">
     <div class="tileBox" id="curTile">
@@ -243,14 +249,33 @@ button.ghost{background:transparent}
    solid square at the end.
    ============================================================ */
 let W = 14, H = 14;
-const ROUNDS = 9;
-const COLORS = ['#4ade80','#60a5fa','#f472b6','#fbbf24'];
+let ROUNDS = 9;   // set per game: floor(deck / players)
+const COLORS = ['#4ade80','#60a5fa','#f472b6','#fbbf24','#a78bfa','#34d399','#f87171','#22d3ee','#fb923c'];
+
+/* Board and deck shrink with the table, so fewer players still fight over the same ground.
+   2-3P: 15-16 grid, ~36 tiles, specials hugging the middle.
+   4-5P: 20 grid, 60 tiles, specials on a mid-board ring.
+   6-9P: 25-30 grid, full 96-tile deck, standard spread. */
+const SIZES = [
+  {max:2, grid:15, deck:36, sp:2, zone:'center'},
+  {max:3, grid:16, deck:36, sp:3, zone:'center'},
+  {max:4, grid:20, deck:60, sp:4, zone:'mid'},
+  {max:5, grid:20, deck:60, sp:5, zone:'mid'},
+  {max:6, grid:25, deck:96, sp:6, zone:'std'},
+  {max:7, grid:27, deck:96, sp:7, zone:'std'},
+  {max:8, grid:28, deck:96, sp:8, zone:'std'},
+  {max:9, grid:30, deck:96, sp:9, zone:'std'}
+];
+function sizeFor(n){ return SIZES.find(s => n <= s.max) || SIZES[SIZES.length-1]; }
+function roundsFor(n){ return Math.max(6, Math.floor(sizeFor(n).deck / n)); }
 
 const I18N = {
   zh: {
     title:'鋪草皮', sub:'Laying Grass',
-    s_h:'開一局', s_p:'九回合內鋪滿自己的地盤。最後只算你最大的一塊實心正方形——不是面積，是方塊。',
+    s_h:'開一局', s_p:'牌堆放完之前，鋪出自己最大的一塊實心正方。最後只算你最大的一塊實心正方形——不是面積，是方塊。',
     s_players:'人數', s_bots:'電腦對手', s_timer:'每步限時',
+    sizeNote:'{p} 人：{g}×{g} 棋盤 · {d} 塊草皮 · 每人 {r} 回合' + ' · {s} 個特殊格',
+    panHint:'棋盤較大，可左右滑動查看全境。',
     start:'開始', again:'再玩一次', round:'第 {n} 回合', of:'共 {n} 回合',
     you:'你', bot:'電腦', player:'玩家', coupon:'券', place:'放置', now:'現在',
     yourTurn:'輪到你', noMove:'冇位可放，這塊草皮作廢', placed:'放了 {n} 格',
@@ -285,8 +310,10 @@ const I18N = {
     modeStone:'Stones in hand: tap an empty cell — nothing can be laid on it or touch its four sides',
     modeRemove:'Clear a stone: tap it to remove it, costs 1 bank point',
     modeSteal:'Steal: tap a rival tile to take it, then you replay it straight away',
-    s_h:'New game', s_p:'Nine rounds to grow your land. Only your largest solid square counts at the end — not your area, your block.',
+    s_h:'New game', s_p:'Grow one turf at a time until the deck runs out. Only your largest solid square counts at the end — not your area, your block.',
     s_players:'Players', s_bots:'Computer opponents', s_timer:'Turn limit',
+    sizeNote:'{p} players: {g}×{g} board · {d} tiles · {r} rounds each · {s} specials',
+    panHint:'Wide board — swipe sideways to see all of it.',
     start:'Start', again:'Play again', round:'Round {n}', of:'of {n}',
     you:'You', bot:'Bot', player:'Player', coupon:'Swap', place:'Place', now:'NOW',
     yourTurn:'Your turn', noMove:'Nowhere to go — that tile is lost', placed:'Placed {n} cells',
@@ -386,7 +413,7 @@ const inB = (x,y) => x>=0 && y>=0 && x<W && y<H;
 
 function newQueue(n){
   const q = [];
-  const total = ROUNDS*n + 6;
+  const total = sizeFor(n).deck + 3;   // full deck from the size table, 3 spare for the next-tile look-ahead
   for (let i=0;i<total;i++){
     let pick = Math.random()*WEIGHT.reduce((a,b)=>a+b,0), k=0;
     for (; k<WEIGHT.length; k++){ pick -= WEIGHT[k]; if (pick<=0) break; }
@@ -434,18 +461,38 @@ function anyLegal(cells, p){
 /* ---------------- stones & specials ---------------- */
 const NB4 = [[1,0],[-1,0],[0,1],[0,-1]];
 
-function genSpecials(spots){
+function genSpecials(spots, cfg){
   const order = ['cp','pc','st','sl'];
-  const n = W <= 14 ? 6 : (W <= 17 ? 7 : 8);
+  const n = (cfg && cfg.sp) || 6;
+  const zone = (cfg && cfg.zone) || 'std';
+  const cx = (W-1)/2, cy = (H-1)/2;
   const out = [];
-  let guard = 0;
-  while (out.length < n && guard++ < 5000){
-    const x = 1 + Math.floor(Math.random()*(W-2));
-    const y = 1 + Math.floor(Math.random()*(H-2));
-    if (board[idx(x,y)] !== -1) continue;
-    if (spots.some(s => Math.max(Math.abs(s.x-x), Math.abs(s.y-y)) < 3)) continue;
-    if (out.some(s => Math.abs(s.x-x) < 4 && Math.abs(s.y-y) < 4)) continue;
+  const ok = (x,y) => inB(x,y) && board[idx(x,y)] === -1 &&
+    !spots.some(s => Math.max(Math.abs(s.x-x), Math.abs(s.y-y)) < 3) &&
+    !out.some(s => Math.abs(s.x-x) < 3 && Math.abs(s.y-y) < 3);
+  const push = (x,y) => {
+    x = Math.round(x); y = Math.round(y);
+    if (!ok(x,y)) return false;
     out.push({x, y, i: idx(x,y), type: order[out.length % order.length], used:false});
+    return true;
+  };
+  // even ring of n points; radius decides how fast players are forced together
+  const ringAt = (r) => {
+    for (let k=0;k<n;k++){
+      const a = (Math.PI*2*k)/n - Math.PI/2;
+      push(cx + Math.cos(a)*r, cy + Math.sin(a)*r);
+    }
+  };
+  if (zone === 'center') ringAt(Math.max(1, W*0.13));        // 2-3P: right by the middle
+  else if (zone === 'mid') ringAt(W*0.28);                   // 4-5P: mid-board band
+  else ringAt(W*0.36);                                       // 6-9P: standard spread
+  // fallback fill stays inside the zone band, so a missed ring point never drifts to the edge
+  const band = zone === 'center' ? [0, 0.22] : zone === 'mid' ? [0.18, 0.38] : [0, 0.46];
+  let guard = 0;
+  while (out.length < n && guard++ < 3000){
+    const a = Math.random()*Math.PI*2;
+    const r = (band[0] + Math.random()*(band[1]-band[0])) * W;
+    push(cx + Math.cos(a)*r, cy + Math.sin(a)*r);
   }
   return out;
 }
@@ -508,7 +555,13 @@ let cellEls = [];
 function buildBoard(){
   const b = el('board');
   b.innerHTML = '';
-  b.style.gridTemplateColumns = 'repeat(' + W + ',1fr)';
+  const wide = W > 16;
+  b.classList.toggle('wide', wide);
+  b.style.aspectRatio = wide ? 'auto' : '1 / 1';
+  b.style.width = wide ? 'max-content' : '100%';
+  b.style.gridTemplateColumns = wide ? 'repeat(' + W + ',16px)' : 'repeat(' + W + ',1fr)';
+  const ph = el('panHint');
+  if (ph){ ph.classList.toggle('hide', !wide); ph.textContent = t('panHint'); }
   cellEls = [];
   for (let y=0;y<H;y++) for (let x=0;x<W;x++){
     const d = document.createElement('div');
@@ -636,7 +689,9 @@ function log(msg){
 
 /* ---------------- turn flow ---------------- */
 function startGame(nPlayers, nBots, timerSec){
-  W = H = nPlayers <= 2 ? 14 : (nPlayers === 3 ? 17 : 20);
+  const cfg = sizeFor(nPlayers);
+  W = H = cfg.grid;
+  ROUNDS = roundsFor(nPlayers);
   board = new Array(W*H).fill(-1);
   stones = new Set(); specials = []; tiles = [];
   const players = [];
@@ -657,14 +712,14 @@ function startGame(nPlayers, nBots, timerSec){
       let d = 1e9;
       for (const s of spots) d = Math.min(d, Math.max(Math.abs(s.x-x), Math.abs(s.y-y)));
       if (d>bestD){ bestD=d; best={x,y}; }
-      if (bestD >= 8) break;
+      if (bestD >= Math.max(5, Math.round(W/3))) break;
     }
     spots.push(best);
     players[i].base = best;
     board[idx(best.x,best.y)] = i;
     tiles.push({pid:i, cells:[idx(best.x,best.y)]});
   }
-  specials = genSpecials(spots);
+  specials = genSpecials(spots, cfg);
   G = {
     players, round:1, turn:0, queue:newQueue(nPlayers), cur:null, oriI:0, flipped:false,
     ghost:null, timerOn: timerSec>0, timerSec, timeLeft: timerSec, tick:null,
@@ -681,6 +736,8 @@ function startGame(nPlayers, nBots, timerSec){
 
 function beginTurn(){
   if (G.over) return;
+  if (G.buy){ beginBuyTurn(); return; }
+  if (!G.queue.length){ endGame(); return; }
   const p = G.players[G.turn];
   G.cur = G.queue.shift();
   G.oriI = 0;
@@ -1080,6 +1137,7 @@ function botBuy(){
 
 function botTurn(){
   if (!G || G.over) return;
+  if (G.buy){ passBuy(); return; }
   const p = G.players[G.turn];
   if (p.stones > 0) botStone(p);
   if (p.steal > 0) botSteal(p);
@@ -1189,13 +1247,16 @@ function finishGame(){
 /* ---------------- rules ---------------- */
 const RULES = {
   zh: `<h3>目標</h3>
-<p>九個回合，每人每回合放一塊草皮，之後有一個終局買格階段。終局總分 = <b>最大實心方塊的分數</b> + <b>剩餘手分</b> + <b>最大方塊獎 3 分</b>。方塊指邊長，不是總面積。</p>
+<p>牌堆按人數分成回合，每人每回合放一塊草皮；牌堆放完後進入終局買格階段。終局總分 = <b>最大實心方塊的分數</b> + <b>剩餘手分</b> + <b>最大方塊獎 3 分</b>。方塊指邊長，不是總面積。</p>
 
 <h3>棋盤與草皮</h3>
 <ul>
-<li>棋盤按人數放大：二人 14×14、三人 17×17、四人 20×20。</li>
+<li>棋盤與牌堆都按人數縮放。人少就縮細場地、減少牌數，否則大家各自散開鋪地，全無爭地壓力；縮細之後所有人被迫近距離爭同一塊地：</li>
+<li><b>2–3 人</b>：15×15 或 16×16 棋盤，牌堆 36 塊（二人各 18 回合、三人各 12 回合），2–3 個特殊格擺正中央，開局三兩步就撞。</li>
+<li><b>4–5 人</b>：20×20 棋盤，牌堆 60 塊（各 12–15 回合），4–5 個特殊格平均分佈在中圈。</li>
+<li><b>6–9 人</b>：25×25 至 30×30 棋盤，完整 96 塊牌堆（各 10–16 回合），標準分佈。</li>
 <li>每人在自己的起點格開始，第一塊草皮必須貼住起點。</li>
-<li>每人共九塊草皮，全部由同一個公開牌堆按固定次序派出。次序人人可見，可以數牌推算下一步。</li>
+<li>草皮由同一個公開牌堆按固定次序派出，次序人人可見，可以數牌推算下一步。回合數 = 牌堆 ÷ 人數，人越多，每人回合越少。</li>
 </ul>
 
 <h3>放置規則</h3>
@@ -1237,7 +1298,7 @@ const RULES = {
 <p>包圍到「奪」格，得一次奪取權。用一次：按「奪取」，再點對手<b>一整塊</b>草皮——那塊草皮連格帶形歸你，即刻放到自己地盤。你原本抽到的草皮退回牌堆最前，下回合仍然拿到。搶回來的形狀放不下，奪取即作廢。奪取不消耗回合。</p>
 
 <h3>終局買格</h3>
-<p>九回合放完後進入買格：每人輪流以 1 分手分買 1 格空白格，貼着自己地盤放，用來補方塊的缺口。按「唔買，結束」跳過。買回來的格一樣受貼邊與石頭限制。</p>
+<p>牌堆放完後進入買格：每人輪流以 1 分手分買 1 格空白格，貼着自己地盤放，用來補方塊的缺口。按「唔買，結束」跳過。買回來的格一樣受貼邊與石頭限制。</p>
 
 <h3>調換券</h3>
 <p>每人開局一張，用一次：查看牌堆接下來三塊，任揀一塊，其餘兩塊排到隊尾。用券不消耗回合。想再用，按「買券 −1」以 1 分手分買一張。</p>
@@ -1246,11 +1307,14 @@ const RULES = {
 <p>點棋盤移動草皮，▲◀▶▼ 微調一格，⟳ 旋轉、⇄ 翻面，按「放置」確認。工具列：買券、石、清石、奪取——按一下進入該模式，再點棋盤執行，再按一下取消。點得偏了，草皮會自動吸到三格內最近的合法位置。</p>`,
 
   en: `<h3>Objective</h3>
-<p>Nine rounds, one piece laid per turn, then a final buying phase. Total = <b>points of your largest solid square</b> + <b>unspent hand points</b> + <b>largest-square bonus of 3</b>. Squares are measured by side, not area.</p>
+<p>One piece per turn until the deck runs out, then a final buying phase. Total = <b>points of your largest solid square</b> + <b>unspent hand points</b> + <b>largest-square bonus of 3</b>. Squares are measured by side, not area.</p>
 
 <h3>Board &amp; pieces</h3>
 <ul>
-<li>The board scales with the table: 14×14 for two, 17×17 for three, 20×20 for four.</li>
+<li>Board and deck both scale with the table — fewer players means a smaller board and a shorter deck, otherwise everyone spreads out and there is no fight for ground:</li>
+<li><b>2–3 players</b>: 15×15 or 16×16, 36-tile deck (18 rounds each for two, 12 for three), 2–3 specials stacked on the centre so the first clash comes within a few moves.</li>
+<li><b>4–5 players</b>: 20×20, 60-tile deck (12–15 rounds each), 4–5 specials spread evenly around the mid-board.</li>
+<li><b>6–9 players</b>: 25×25 to 30×30, the full 96-tile deck (10–16 rounds each), standard spread.</li>
 <li>Everyone starts on their own base cell; your first piece must touch it.</li>
 <li>Nine pieces each, dealt from one public deck in a fixed order. Everyone sees the order — count it and you can read the next piece.</li>
 </ul>
@@ -1323,12 +1387,14 @@ function renderSetup(){
   el('s_bots').textContent = t('s_bots');
   el('s_timer').textContent = t('s_timer');
   el('startBtn').textContent = t('start');
+  const c = sizeFor(opt.players);
+  el('sizeNote').textContent = t('sizeNote', {p: opt.players, g: c.grid, d: c.deck, r: roundsFor(opt.players), s: c.sp});
   el('btnRules').textContent = t('rules');
   el('s_rules').textContent = t('rules');
   if (rulesOpen()) renderRules();
 
   const sp = el('segPlayers'); sp.innerHTML='';
-  [2,3,4].forEach(n=>{
+  [2,3,4,5,6,7,8,9].forEach(n=>{
     const b = document.createElement('button');
     b.textContent = n; if (opt.players===n) b.className='on';
     b.onclick = ()=>{ opt.players=n; if (opt.bots>n-1) opt.bots=n-1; renderSetup(); };
