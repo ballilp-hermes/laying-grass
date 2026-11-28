@@ -76,6 +76,8 @@ button.ghost{background:transparent}
 #controls button{flex:1;min-width:70px;padding:12px 8px;font-size:13px}
 
 /* ---------- log ---------- */
+#pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+#pad button{padding:10px 0;font-size:15px}
 #log{margin-top:10px;font-size:11px;color:var(--dim);line-height:1.7;max-height:88px;overflow:auto}
 
 /* ---------- overlay ---------- */
@@ -150,6 +152,13 @@ button.ghost{background:transparent}
     <button id="btnFlip">⇄</button>
     <button id="btnCoupon">券</button>
     <button id="btnPlace" class="primary">放置</button>
+  </div>
+
+  <div id="pad">
+    <button data-dx="0" data-dy="-1">▲</button>
+    <button data-dx="-1" data-dy="0">◀</button>
+    <button data-dx="1" data-dy="0">▶</button>
+    <button data-dx="0" data-dy="1">▼</button>
   </div>
 
   <div id="log"></div>
@@ -621,6 +630,7 @@ function updateControls(){
   el('btnFlip').disabled = !human;
   el('btnPlace').disabled = !human || !ghostValid();
   el('btnCoupon').disabled = !human || G.players[G.turn].coupon<=0;
+  document.querySelectorAll('#pad button').forEach(b=> b.disabled = !human);
 }
 
 /* ---------------- coupon ---------------- */
@@ -785,6 +795,9 @@ el('btnRot').onclick = rotateCur;
 el('btnFlip').onclick = flipCur;
 el('btnPlace').onclick = commit;
 el('btnCoupon').onclick = openCoupon;
+document.querySelectorAll('#pad button').forEach(b=>{
+  b.onclick = ()=> nudge(+b.dataset.dx, +b.dataset.dy);
+});
 el('cp_cancel').onclick = ()=> el('couponModal').classList.add('hide');
 document.addEventListener('keydown', e=>{
   if (!G || G.over) return;
