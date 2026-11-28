@@ -76,6 +76,19 @@ button.ghost{background:transparent}
 #controls button{flex:1;min-width:70px;padding:12px 8px;font-size:13px}
 
 /* ---------- log ---------- */
+#hdrBtns{display:flex;gap:6px}
+#rulesCard{max-height:88vh;overflow:auto;text-align:left}
+#rulesCard h2{margin:0 0 6px}
+#rulesCard h3{font-size:12.5px;color:var(--accent);margin:15px 0 5px;letter-spacing:.03em}
+#rulesCard p,#rulesCard li{font-size:12px;line-height:1.7;color:var(--ink);margin:0}
+#rulesCard ul,#rulesCard ol{margin:2px 0 0;padding-left:16px}
+#rulesCard li{margin-bottom:3px}
+#rulesCard b{color:var(--accent)}
+#rulesCard table{width:100%;border-collapse:collapse;margin:7px 0 4px;font-size:12px}
+#rulesCard th,#rulesCard td{border:1px solid var(--line);padding:4px 6px;text-align:center}
+#rulesCard th{color:var(--dim);font-weight:500}
+#rulesCard .z{color:var(--bad);font-weight:700}
+#rulesCard tr.hi td{background:#1b2a22}
 #pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
 #pad button{padding:10px 0;font-size:15px}
 #log{margin-top:10px;font-size:11px;color:var(--dim);line-height:1.7;max-height:88px;overflow:auto}
@@ -106,7 +119,10 @@ button.ghost{background:transparent}
     <h1 id="title">鋪草皮</h1>
     <div class="sub" id="subtitle">Laying Grass</div>
   </div>
-  <button id="langBtn" class="ghost">EN</button>
+  <div id="hdrBtns">
+    <button id="btnRules" class="ghost">規則</button>
+    <button id="langBtn" class="ghost">EN</button>
+  </div>
 </header>
 
 <!-- ================= SETUP ================= -->
@@ -127,6 +143,7 @@ button.ghost{background:transparent}
     <div class="seg" id="segTimer"></div>
   </div>
   <button id="startBtn" class="primary">開始</button>
+  <button id="s_rules" class="ghost" style="width:100%;margin-top:8px">睇規則</button>
 </div>
 
 <!-- ================= GAME ================= -->
@@ -178,6 +195,14 @@ button.ghost{background:transparent}
   </div>
 </div>
 
+<div id="rulesModal" class="overlay hide">
+  <div class="card" id="rulesCard">
+    <h2 id="rulesH">遊戲規則</h2>
+    <div id="rulesBody"></div>
+    <button class="primary" id="rulesClose" style="width:100%;margin-top:16px">關閉</button>
+  </div>
+</div>
+
 <script>
 /* ============================================================
    鋪草皮 / Laying Grass — 單機版 (vs 電腦 或 同機輪流)
@@ -204,7 +229,8 @@ const I18N = {
     wins:'勝', noTimer:'不限時', timerVal:'{n} 秒',
     scoreNote:'5×5 是零分：2×2 −3、3×3 −2、4×4 −1、6×6 +1、7×7 +2、8×8 +3',
     tap:'點棋盤移動草皮，⟳ ⇄ 轉向，再按放置',
-    baseRule:'第一塊必須貼住自己的起點'
+    baseRule:'第一塊必須貼住自己的起點',
+    rules:'規則', close:'關閉', rulesH:'遊戲規則'
   },
   en: {
     title:'Laying Grass', sub:'鋪草皮',
@@ -220,7 +246,8 @@ const I18N = {
     wins:'wins', noTimer:'No limit', timerVal:'{n}s',
     scoreNote:'5×5 scores zero: 2×2 −3, 3×3 −2, 4×4 −1, 6×6 +1, 7×7 +2, 8×8 +3',
     tap:'Tap the board to move the tile, ⟳ ⇄ to turn it, then Place',
-    baseRule:'Your first tile must touch your start cell'
+    baseRule:'Your first tile must touch your start cell',
+    rules:'Rules', close:'Close', rulesH:'How to play'
   }
 };
 let LANG = localStorage.getItem('lg_lang') || 'zh';
@@ -746,6 +773,85 @@ function endGame(){
   });
 }
 
+/* ---------------- rules ---------------- */
+const RULES = {
+  zh: `<h3>目標</h3>
+<p>九個回合，每人每回合放一塊草皮。終局只計算你<b>最大的一塊實心正方形</b>——不是總面積，是那塊方塊的邊長。方塊最大的人勝出。</p>
+
+<h3>棋盤與草皮</h3>
+<ul>
+<li>棋盤按人數放大：二人 14×14、三人 17×17、四人 20×20。</li>
+<li>每人在自己的起點格開始，第一塊草皮必須貼住起點。</li>
+<li>每人共九塊草皮，全部由同一個公開牌堆按固定次序派出。次序人人可見，所以可以數牌，推算自己下一步會拿到甚麼。</li>
+</ul>
+
+<h3>放置規則</h3>
+<ul>
+<li>新草皮至少要有一格與自己的地盤邊對邊相接；斜角相接不算。</li>
+<li>新草皮任何一格都不可與對手的草皮邊對邊接觸；斜角相接可以。</li>
+<li>不可重疊、不可出界。無處可放，該塊作廢。</li>
+</ul>
+
+<h3>計分</h3>
+<p>只算最大的一塊實心正方形：</p>
+<table>
+<tr><th>方塊</th><th>2×2</th><th>3×3</th><th>4×4</th><th>5×5</th><th>6×6</th><th>7×7</th><th>8×8+</th></tr>
+<tr><td>分數</td><td>−3</td><td>−2</td><td>−1</td><td class="z">0</td><td>+1</td><td>+2</td><td>+3</td></tr>
+</table>
+<p>連一塊 2×2 都沒有，得 −4 分。</p>
+<p><b>5×5 是零分，這是全局的槓桿。</b>守着一塊安全的 4×4 是 −1；敢衝 6×6 是 +1，但每長高一格，外圍就有更多格被對手的草地封住——對手不必碰你，只要站在你旁邊，那些格你就不能碰。</p>
+
+<h3>最大方塊獎</h3>
+<p>棋盤上擁有最大方塊的人額外 +3 分；並列則平分。</p>
+
+<h3>草皮調換券</h3>
+<p>每人一張，全場用一次：查看牌堆接下來三塊，任揀一塊；其餘兩塊排到隊尾。用券不消耗回合。</p>
+
+<h3>操作</h3>
+<p>點棋盤移動草皮，▲◀▶▼ 微調一格，⟳ 旋轉、⇄ 翻面，按「放置」確認。點得偏了，草皮會自動吸到三格內最近的合法位置。</p>`,
+  en: `<h3>Objective</h3>
+<p>Nine rounds, one tile each per round. At the end only your <b>largest solid square</b> counts — not your total area, but that block's side length. Largest square wins.</p>
+
+<h3>Board and tiles</h3>
+<ul>
+<li>The board grows with the table: 14×14 for two players, 17×17 for three, 20×20 for four.</li>
+<li>Each player starts on their own home cell; your first tile must touch it.</li>
+<li>Nine tiles each, all dealt from one open queue in a fixed order. Everyone sees the order, so you can count tiles and work out what is coming to you.</li>
+</ul>
+
+<h3>Placement</h3>
+<ul>
+<li>A new tile must share at least one edge with your own land. Corner contact does not count.</li>
+<li>No cell of a new tile may touch a rival's land along an edge. Corner contact is allowed.</li>
+<li>No overlap, nothing off the board. If nothing fits, the tile is lost.</li>
+</ul>
+
+<h3>Scoring</h3>
+<p>Only your largest solid square is scored:</p>
+<table>
+<tr><th>Side</th><th>2×2</th><th>3×3</th><th>4×4</th><th>5×5</th><th>6×6</th><th>7×7</th><th>8×8+</th></tr>
+<tr><td>Points</td><td>−3</td><td>−2</td><td>−1</td><td class="z">0</td><td>+1</td><td>+2</td><td>+3</td></tr>
+</table>
+<p>No 2×2 at all scores −4.</p>
+<p><b>5×5 scores nothing, and that zero is the whole game.</b> Sitting on a safe 4×4 is −1. Daring a 6×6 is +1 — but every cell you grow poisons the cells beside it: a rival never has to touch you, standing next to your land is enough to make those cells unplayable.</p>
+
+<h3>Largest-square bonus</h3>
+<p>Whoever holds the largest square on the board scores +3 more; a tie splits it.</p>
+
+<h3>Swap coupon</h3>
+<p>One per player, once a game: look at the next three tiles in the queue and take any one; the other two go to the back. It does not cost you your turn.</p>
+
+<h3>Controls</h3>
+<p>Tap the board to move the tile, ▲◀▶▼ to nudge one cell, ⟳ to rotate and ⇄ to flip, then Place. A tap that lands slightly off snaps the tile to the nearest legal spot within three cells.</p>`
+};
+function renderRules(){
+  el('rulesH').textContent = t('rulesH');
+  el('rulesBody').innerHTML = RULES[LANG] || RULES.en;
+  el('rulesClose').textContent = t('close');
+}
+function openRules(){ renderRules(); el('rulesModal').classList.remove('hide'); }
+const rulesOpen = () => !el('rulesModal').classList.contains('hide');
+
 /* ---------------- setup ui ---------------- */
 let opt = { players:2, bots:1, timer:120 };
 
@@ -759,6 +865,9 @@ function renderSetup(){
   el('s_bots').textContent = t('s_bots');
   el('s_timer').textContent = t('s_timer');
   el('startBtn').textContent = t('start');
+  el('btnRules').textContent = t('rules');
+  el('s_rules').textContent = t('rules');
+  if (rulesOpen()) renderRules();
 
   const sp = el('segPlayers'); sp.innerHTML='';
   [2,3,4].forEach(n=>{
@@ -799,8 +908,11 @@ document.querySelectorAll('#pad button').forEach(b=>{
   b.onclick = ()=> nudge(+b.dataset.dx, +b.dataset.dy);
 });
 el('cp_cancel').onclick = ()=> el('couponModal').classList.add('hide');
+el('btnRules').onclick = openRules;
+el('s_rules').onclick = openRules;
+el('rulesClose').onclick = ()=> el('rulesModal').classList.add('hide');
 document.addEventListener('keydown', e=>{
-  if (!G || G.over) return;
+  if (rulesOpen() || !G || G.over) return;
   if (e.key==='ArrowLeft') nudge(-1,0);
   if (e.key==='ArrowRight') nudge(1,0);
   if (e.key==='ArrowUp') nudge(0,-1);
