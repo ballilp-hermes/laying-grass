@@ -743,6 +743,9 @@ function baseLegal(x,y){
   const i = idx(x,y);
   if (board[i] >= 0 || stones.has(i)) return false;
   if (specials.some(sp => sp.i === i && !sp.used)) return false;   // specials stay contested
+  for (const q of G.players){                        // no base planted shoulder-to-shoulder
+    if (q.base && Math.abs(q.base.x-x) + Math.abs(q.base.y-y) === 1) return false;
+  }
   return true;
 }
 
